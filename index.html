@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="el"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Μετρό Θεσσαλονίκης τώρα</title>
+<meta name="description" content="Ανεπίσημη σελίδα με την κατάσταση του Μετρό Θεσσαλονίκης, από την ανακοίνωση του thessmetro.gr.">
+<meta name="theme-color" content="#0a4c5c"><meta name="apple-mobile-web-app-title" content="Μετρό">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#071e25);--ink:light-dark(#08242c,#e8f3f5);--soft:light-dark(#48626a,#a3bcc3);--line:light-dark(#cddadd,#23444e);--sea:light-dark(#0a4c5c,#0a3b48);--red:#ff6b47;--link:light-dark(#07586c,#7fd3e6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Commissioner,system-ui,sans-serif;overflow-x:clip}
+h1,h2,p,ul{margin:0}h2{font-size:26px;line-height:1.15;margin-bottom:16px}
+a{color:var(--link)}ul{list-style:none;padding:0}[hidden]{display:none!important}
+.in{max-width:1080px;margin:auto;padding:clamp(24px,4vw,48px) max(16px,4vw)}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--sea);color:#fff}
+header .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,370px);gap:32px;align-items:center}
+.name{font-weight:600;margin-bottom:20px}
+h1{font-size:clamp(34px,5.2vw,52px);line-height:1.05;margin-bottom:14px;text-wrap:balance}
+#sub{font-size:17px;max-width:48ch}#when{margin-top:18px;color:#c5dde3;font-size:15px}
+#lift{margin-top:12px;font-size:15px;max-width:48ch}
+#map{display:block;width:100%;height:auto}#map text{font:600 15px Commissioner,sans-serif;fill:#fff}#map .off{fill:#ffb7a3}.sw{color:#ffb7a3}
+header a{color:#fff}
+@media(max-width:640px){header .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header><div class="in"><div>
+<p class="name">Μετρό Θεσσαλονίκης</p>
+<h1 id="head" aria-live="polite">Φόρτωση…</h1>
+<p id="sub"></p>
+<p id="when"></p>
+<p id="lift"></p>
+</div><svg id="map" viewBox="0 0 360 582" role="img" aria-label="Χάρτης των 18 σταθμών"></svg></div></header>
+<style>
+main section{border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:4px 28px;padding:16px 0;border-top:1px solid var(--line)}
+.row b{font-size:18px;line-height:1.35}.row small,.note{color:var(--soft);font-size:14px}
+.row strong{display:block;font-size:18px;line-height:1.35}
+.hours{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.hours b{display:block;font-size:clamp(22px,3.4vw,34px);line-height:1.15}
+.note{margin-top:16px;max-width:75ch}
+@media(max-width:560px){.row,.hours{grid-template-columns:minmax(0,1fr)}.hours{gap:16px}}
+</style>
+<main>
+<section><div class="in"><h2>Ανακοινώσεις για το ωράριο και τα δρομολόγια</h2><div id="next"></div>
+<p class="note">Τα κλεισίματα για πορείες ανακοινώνονται συνήθως μία ή δύο μέρες πριν, με εντολή της αστυνομίας. Κοίτα ξανά την παραμονή αν θα περάσεις από το κέντρο.</p></div></section>
+<section><div class="in"><h2>Κανονικό ωράριο</h2><div class="hours">
+<p>Κυριακή έως Πέμπτη<b>05:15 – 00:30</b></p><p>Παρασκευή και Σάββατο<b>05:15 – 02:00</b></p></div>
+<p class="note">Οι ώρες είναι η πρώτη και η τελευταία αναχώρηση από τους τερματικούς σταθμούς. Σε γιορτές μπορεί να αλλάζουν.</p></div></section>
+<section><div class="in"><h2>Τι έγραφε η ανακοίνωση λειτουργίας</h2><div id="past"></div></div></section>
+<section><div class="in"><p class="note" style="margin:0">Ανεπίσημη σελίδα, χωρίς σχέση με την THEMA ή την Ελληνικό Μετρό. Τα στοιχεία διαβάζονται αυτόματα από το <a href="https://www.thessmetro.gr/">thessmetro.gr</a> περίπου κάθε μισή ώρα και μπορεί να καθυστερούν. Για έκτακτη βλάβη ισχύει ό,τι γράφει εκεί.</p></div></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const COMMON=['Νέος Σιδηροδρομικός Σταθμός','Δημοκρατίας','Βενιζέλου','Αγίας Σοφίας','Σιντριβάνι','Πανεπιστήμιο','Παπάφη','Ευκλείδης','Φλέμινγκ','Ανάληψη','25ης Μαρτίου'];
+const ELV=['Βούλγαρη','Νέα Ελβετία'],MIK=['Νομαρχία','Καλαμαριά','Αρετσού','Νέα Κρήνη','Μίκρα'];
+// Όλες οι ώρες είναι ώρα Ελλάδας
+const now=()=>new Date().toLocaleString('sv-SE',{timeZone:'Europe/Athens'}).slice(0,16).replace(' ','T');
+const utc=s=>Date.parse(s+':00Z');
+const nice=s=>new Date(utc(s)).toLocaleDateString('el-GR',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'});
+function running(n){
+  const t=n.slice(11);if(t>='05:15')return true;
+  const y=new Date(utc(n)-864e5),d=y.getUTCDay();
+  if(y.toISOString().slice(0,10)==='2026-12-31')return true;
+  return t<=(d===5||d===6?'02:00':'00:30');
+}
+let data=null;
+function map(closed){
+  const y=i=>22+i*36,out=[];
+  const st=(s,x,i)=>{const c=closed.has(s);out.push(`<circle cx="${x}" cy="${y(i)}" r="9" fill="${c?'#ff6b47':'#fff'}" stroke="#0a4c5c" stroke-width="3"/>`+(c?`<path d="M${x} ${y(i)-5}v6m0 2v2.5" stroke="#08242c" stroke-width="3"/>`:'')+`<text x="${x+20}" y="${y(i)+5}" class="${c?'off':''}">${s}${c?'':''}</text>`)};
+  COMMON.forEach((s,i)=>st(s,22,i));ELV.forEach((s,i)=>st(s,22,i+11));MIK.forEach((s,i)=>st(s,190,i+11));
+  $('map').innerHTML=`<path d="M22 ${y(0)}V${y(12)}" fill="none" stroke="#5fc3d8" stroke-width="8" stroke-linecap="round"/><path d="M22 ${y(10)}Q22 ${y(10)+18} 40 ${y(10)+18}H172Q190 ${y(10)+18} 190 ${y(11)}V${y(15)}" fill="none" stroke="#5fc3d8" stroke-width="8" stroke-linecap="round"/>`+out.join('');
+}
+
+function draw(){
+  const n=now();
+  if(!data){$('head').textContent='Δεν φορτώθηκαν τα στοιχεία';$('sub').innerHTML='Δες την κατάσταση στο <a href="https://www.thessmetro.gr/">thessmetro.gr</a>.';map(new Set);return}
+  const old=utc(n)-utc(data.checked)>3*36e5,st=data.stations||[],k=st.length,alert=data.closure||data.level!=='green';
+  $('head').textContent=old?'Δεν υπάρχει πρόσφατη ενημέρωση':alert?(k?(k===1?'Ανακοίνωση για έναν σταθμό':'Ανακοίνωση για '+k+' σταθμούς'):'Υπάρχει ανακοίνωση για αλλαγές'):!running(n)?'Εκτός ωραρίου τώρα':k?'Κανονική λειτουργία, με μια ανακοίνωση':'Το μετρό λειτουργεί κανονικά';
+  $('sub').textContent=(old?'Το τελευταίο που διαβάστηκε από το thessmetro.gr: ':'')+(data.text||data.title);
+  $('when').innerHTML='Τελευταία ανάγνωση: '+esc(nice(data.checked))+', '+esc(data.checked.slice(11))+(k?'<br><span class="sw">Με πορτοκαλί στον χάρτη: οι σταθμοί που αναφέρει η ανακοίνωση</span>':'');
+  $('lift').textContent=data.lifts_out?.length?'Ανελκυστήρες εκτός λειτουργίας: '+data.lifts_out.join(', '):'Κανένας σταθμός δεν δηλώνει ανελκυστήρα εκτός λειτουργίας.';
+  map(new Set(st));
+  $('next').innerHTML=(data.posts||[]).map(p=>`<div class="row"><b>${esc(nice(p.date+'T00:00'))}</b><div>${esc(p.text)} ${/^https:\/\/www\.thessmetro\.gr\//.test(p.url)?`<a href="${esc(p.url)}">Διάβασέ την</a>`:''}</div></div>`).join('')||'<p>Καμία σχετική ανακοίνωση τις τελευταίες τρεις εβδομάδες.</p>';
+  $('past').innerHTML=(data.history||[]).map(h=>`<div class="row"><b>${esc(nice(h.at))}, ${esc(h.at.slice(11))}</b><div><strong>${esc(h.title)}</strong>${esc(h.text)}</div></div>`).join('');
+}
+async function load(){
+  try{const r=await fetch('status.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const d=await r.json();utc(d.checked);data=d}catch{}
+  draw();
+}
+load();setInterval(load,300000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+}
+</script></body></html>
