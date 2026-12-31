@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Διαβάζει την ανακοίνωση λειτουργίας του thessmetro.gr και γράφει το status.json.
-Μόνο βασική Python. Αν η σελίδα δεν διαβαστεί σωστά, δεν αλλάζει τίποτα και βγάζει σφάλμα."""
+Μόνο βασική Python. Αν η σελίδα δεν διαβαστεί, κρατά τα παλιά στοιχεία και ειδοποιεί μία φορά αν περάσουν πάνω από 6 ώρες."""
 import json, os, re, sys, time, unicodedata, urllib.request
 from datetime import datetime, timedelta
 from html import unescape
@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 SITE = "https://www.thessmetro.gr/"
 API = SITE + "wp-json/wp/v2/posts?per_page=10&_fields=date,link,excerpt"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "status.json")
+MAX_HOURS = 6
 STATIONS = ["Νέος Σιδηροδρομικός Σταθμός", "Δημοκρατίας", "Βενιζέλου", "Αγίας Σοφίας", "Σιντριβάνι",
             "Πανεπιστήμιο", "Παπάφη", "Ευκλείδης", "Φλέμινγκ", "Ανάληψη", "25ης Μαρτίου", "Βούλγαρη",
             "Νέα Ελβετία", "Νομαρχία", "Καλαμαριά", "Αρετσού", "Νέα Κρήνη", "Μίκρα"]
@@ -128,10 +129,11 @@ def notify(items):
     """Στέλνει ειδοποιήσεις στο ntfy. Το όνομα του καναλιού είναι στο secret NTFY_TOPIC και δεν γράφεται πουθενά."""
     topic = os.environ.get("NTFY_TOPIC", "").strip()
     if not items:
-        return
+        return True
     if not topic:
         print("::warning::Υπάρχει αλλαγή αλλά λείπει το secret NTFY_TOPIC, οπότε δεν στάλθηκε ειδοποίηση.")
-        return
+        return True
+    ok = True
     for title, text, link, urgent in items:
         body = {"topic": topic, "title": title, "message": text[:1500], "click": link, "priority": 4 if urgent else 3}
         req = urllib.request.Request("https://ntfy.sh/", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
@@ -142,9 +144,45 @@ def notify(items):
                 break
             except Exception as e:
                 if i == 2:
+                    ok = False
                     print("::warning::Δεν στάλθηκε η ειδοποίηση:", type(e).__name__, getattr(e, "code", ""))
                 else:
                     time.sleep(5)
+    return ok
+
+
+def output(**values):
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.writelines(f"{k}={'yes' if v else 'no'}\n" for k, v in values.items())
+
+
+def write(data):
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+
+
+def last_read():
+    """Ώρα της τελευταίας επιτυχημένης ανάγνωσης, από τη δημοσιευμένη σελίδα (το αρχείο του repository γράφεται πιο σπάνια)."""
+    owner, _, repo = os.environ.get("GITHUB_REPOSITORY", "").partition("/")
+    data = json.loads(get(f"https://{owner}.github.io/{repo}/status.json?t={int(time.time())}"))
+    return datetime.fromisoformat(data["checked"]).replace(tzinfo=ZoneInfo("Europe/Athens"))
+
+
+def failed(error, old, now):
+    """Αποτυχία ανάγνωσης: σιωπηλή ως 6 ώρες, μετά μία ειδοποίηση και μία κόκκινη εκτέλεση (email)."""
+    print("::warning::Δεν διαβάστηκε το thessmetro.gr:", error)
+    try:
+        last = last_read()
+    except Exception as e:
+        print("::warning::Άγνωστη η ώρα της τελευταίας ανάγνωσης:", e)
+        return output(ok=False, save=False, stopped=False)
+    alarm = now - last > timedelta(hours=MAX_HOURS) and not old.get("stopped")
+    if alarm and notify([("Μετρό: η παρακολούθηση σταμάτησε",
+                          f"Το thessmetro.gr δεν διαβάζεται από τις {last:%H:%M} ({last:%d/%m}). Μέχρι να επανέλθει δεν θα έρχονται ειδοποιήσεις για αλλαγές. Δες το απευθείας.", SITE, True)]):
+        write({**old, "stopped": True})
+        return output(ok=False, save=True, stopped=True)
+    output(ok=False, save=False, stopped=False)
 
 
 def main():
@@ -154,21 +192,23 @@ def main():
             old = json.load(f)
     except (OSError, ValueError):
         old = {}
-    new = parse(get(SITE))
+    try:
+        new = parse(get(SITE))
+    except Exception as e:
+        return failed(e, old, now)
     try:
         posts = pick_posts(json.loads(get(API)), now)
     except Exception as e:
         print("::warning::Δεν διαβάστηκαν οι ανακοινώσεις:", e)
         posts = None
     data = merge(old, new, posts, now)
-    with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
+    write(data)
     same = {k: v for k, v in data.items() if k != "checked"} == {k: v for k, v in old.items() if k != "checked"}
     save = not same or old.get("checked", "")[:10] != data["checked"][:10]
-    if os.environ.get("GITHUB_OUTPUT"):
-        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"save={'yes' if save else 'no'}\n")
+    output(ok=True, save=save, stopped=False)
     items = changes(old, data)
+    if old.get("stopped"):
+        items.append(("Μετρό: η παρακολούθηση επανήλθε", "Τώρα: " + (data["text"] or data["title"]), SITE, False))
     if os.environ.get("TEST_NOTIFY") == "true":
         items.append(("Μετρό: δοκιμή", "Οι ειδοποιήσεις δουλεύουν. Τώρα: " + (data["text"] or data["title"]), SITE, False))
     notify(items)
