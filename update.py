@@ -111,6 +111,42 @@ def merge(old, new, posts, now):
     return {"checked": stamp, **new, "posts": old.get("posts", []) if posts is None else posts, "history": hist[:30]}
 
 
+def changes(old, data):
+    """Τι άλλαξε από την προηγούμενη ανάγνωση: λίστα από (τίτλος, κείμενο, σύνδεσμος, επείγον)."""
+    if not old.get("checked"):
+        return []
+    out = []
+    if (old.get("title"), old.get("text")) != (data["title"], data["text"]):
+        normal = data["level"] == "green" and not data["closure"]
+        out.append(("Μετρό: " + (data["title"] or "νέα ανακοίνωση"), data["text"] or data["title"], SITE, not normal))
+    seen = {p["url"] for p in old.get("posts", [])}
+    out += [("Μετρό: νέα ανακοίνωση", p["text"], p["url"], False) for p in data["posts"] if p["url"] not in seen]
+    return out
+
+
+def notify(items):
+    """Στέλνει ειδοποιήσεις στο ntfy. Το όνομα του καναλιού είναι στο secret NTFY_TOPIC και δεν γράφεται πουθενά."""
+    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    if not items:
+        return
+    if not topic:
+        print("::warning::Υπάρχει αλλαγή αλλά λείπει το secret NTFY_TOPIC, οπότε δεν στάλθηκε ειδοποίηση.")
+        return
+    for title, text, link, urgent in items:
+        body = {"topic": topic, "title": title, "message": text[:1500], "click": link, "priority": 4 if urgent else 3}
+        req = urllib.request.Request("https://ntfy.sh/", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        for i in range(3):
+            try:
+                urllib.request.urlopen(req, timeout=20).close()
+                print("Στάλθηκε ειδοποίηση:", title)
+                break
+            except Exception as e:
+                if i == 2:
+                    print("::warning::Δεν στάλθηκε η ειδοποίηση:", type(e).__name__, getattr(e, "code", ""))
+                else:
+                    time.sleep(5)
+
+
 def main():
     now = datetime.now(ZoneInfo("Europe/Athens"))
     try:
@@ -132,6 +168,10 @@ def main():
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write(f"save={'yes' if save else 'no'}\n")
+    items = changes(old, data)
+    if os.environ.get("TEST_NOTIFY") == "true":
+        items.append(("Μετρό: δοκιμή", "Οι ειδοποιήσεις δουλεύουν. Τώρα: " + (data["text"] or data["title"]), SITE, False))
+    notify(items)
     print(data["checked"], data["level"], data["title"], "|", data["text"])
 
 
