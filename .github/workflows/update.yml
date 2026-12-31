@@ -46,12 +46,21 @@ jobs:
           git commit -m "Ενημέρωση κατάστασης"
           git push
       - name: Αρχεία της σελίδας
+        if: steps.read.outputs.ok == 'yes'
         run: |
           mkdir _site
           cp index.html status.json manifest.webmanifest icon.png _site/
       - uses: actions/configure-pages@v6
+        if: steps.read.outputs.ok == 'yes'
       - uses: actions/upload-pages-artifact@v5
+        if: steps.read.outputs.ok == 'yes'
         with:
           path: _site
       - id: deploy
+        if: steps.read.outputs.ok == 'yes'
         uses: actions/deploy-pages@v5
+      - name: Πάνω από 6 ώρες χωρίς ανάγνωση
+        if: steps.read.outputs.stopped == 'yes'
+        run: |
+          echo "::error::Το thessmetro.gr δεν διαβάζεται εδώ και πάνω από 6 ώρες."
+          exit 1
